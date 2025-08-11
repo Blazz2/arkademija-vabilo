@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="sl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Generator vabila — prilepi tekst na sliko</title>
+  <style>
+    body{font-family: Inter, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial; margin:20px; background:#f6f7fb; color:#222}
+    .container{max-width:980px;margin:0 auto;background:#fff;padding:18px;border-radius:8px;box-shadow:0 6px 20px rgba(20,20,50,0.08)}
+    h1{font-size:20px;margin:0 0 12px}
+    form{display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:end}
+    label{font-size:13px;color:#444}
+    input[type=text]{width:100%;padding:8px;border:1px solid #d6d9e6;border-radius:6px}
+    .full{grid-column:1/-1}
+    .controls{display:flex;gap:10px;align-items:center}
+    button{background:#2b6ef6;color:#fff;padding:8px 12px;border:0;border-radius:8px;cursor:pointer}
+    button.secondary{background:#6b7280}
+    .preview{margin-top:18px;display:flex;gap:16px}
+    .canvas-wrap{background:#eef2ff;padding:12px;border-radius:8px}
+    canvas{max-width:100%;height:auto;border:1px dashed #d6d9e6}
+    .hint{font-size:13px;color:#666;margin-top:8px}
+    @media (max-width:760px){form{grid-template-columns:1fr}}
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>Generator vabila — prilepi tekst na sliko</h1>
+    <p class="hint">Vnesi besedilo v obrazec. Klikni <strong>Posodobi</strong>, da se besedilo natisne na vzorčno sliko.</p>
+
+    <form id="frm">
+      <div>
+        <label>Naslovnik (Dragi/-a)</label>
+        <input id="field-name" type="text" value="Ime osebe">
+      </div>
+      <div>
+        <label>Kdaj? (datum, ura)</label>
+        <input id="field-datetime" type="text" value="Datum in ura">
+      </div>
+      <div>
+        <label>Tvoj/-a prijatelj/-ica</label>
+        <input id="field-from" type="text" value="Ime slavljenca">
+      </div>
+      <div class="full">
+        <label>Kontakt (GSM za potrditev udeležbe)</label>
+        <input id="field-phone" type="text" value="Telefon">
+      </div>
+      <div class="controls">
+        <button type="button" id="btn-update">Posodobi</button>
+        <button type="button" id="btn-download" class="secondary">Shrani kot PNG</button>
+        <button type="button" id="btn-reset" class="secondary">Ponastavi</button>
+      </div>
+    </form>
+
+    <div class="preview">
+      <div class="canvas-wrap">
+        <canvas id="canvas" width="800" height="1131"></canvas>
+        <div class="hint">Predogled. Klikni Shrani za prenos.</div>
+      </div>
+    </div>
+  </div>
+
+<script>
+const LAYOUT = {
+  name: { xPct: 0.57, yPct: 0.28, sizePct: 0.06, align: 'center', color:'#111', weight:'700' },
+  datetime: { xPct: 0.62, yPct: 0.49, sizePct: 0.055, align:'center', color:'#111', weight:'600' },
+  from: { xPct: 0.57, yPct: 0.74, sizePct: 0.04, align:'center', color:'#0a0a0a', weight:'500' },
+  phone: { xPct: 0.59, yPct: 0.805, sizePct: 0.035, align:'center', color:'#333', weight:'400' }
+};
+
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+const img = new Image();
+let currentImageLoaded = false;
+
+const fldName = document.getElementById('field-name');
+const fldDatetime = document.getElementById('field-datetime');
+const fldFrom = document.getElementById('field-from');
+const fldPhone = document.getElementById('field-phone');
+
+const btnUpdate = document.getElementById('btn-update');
+const btnDownload = document.getElementById('btn-download');
+const btnReset = document.getElementById('btn-reset');
+
+const defaultTemplatePath = 'vabilo_template.jfif';
+
+img.onload = () => { currentImageLoaded = true; drawAll(); };
+img.src = defaultTemplatePath;
+
+btnUpdate.addEventListener('click', drawAll);
+btnReset.addEventListener('click', ()=>{
+  fldName.value = 'Ime osebe';
+  fldDatetime.value = 'Datum in ura';
+  fldFrom.value = 'Ime slavljenca';
+  fldPhone.value = 'Telefon';
+  drawAll();
+});
+
+btnDownload.addEventListener('click', ()=>{
+  const data = canvas.toDataURL('image/png');
+  const a = document.createElement('a');
+  a.href = data;
+  a.download = 'vabilo.png';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+});
+
+function drawAll(){
+  if(!currentImageLoaded) return;
+  const naturalW = img.naturalWidth;
+  const naturalH = img.naturalHeight;
+  canvas.width = naturalW;
+  canvas.height = naturalH;
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  ctx.drawImage(img, 0,0,canvas.width,canvas.height);
+  drawTextField(fldName.value, LAYOUT.name);
+  drawTextField(fldDatetime.value, LAYOUT.datetime);
+  drawTextField(fldFrom.value, LAYOUT.from);
+  drawTextField(fldPhone.value, LAYOUT.phone);
+}
+
+function drawTextField(text, cfg){
+  const x = Math.round(cfg.xPct * canvas.width);
+  const y = Math.round(cfg.yPct * canvas.height);
+  const fontSize = Math.round(cfg.sizePct * canvas.width);
+  ctx.font = `${cfg.weight || 400} ${fontSize}px sans-serif`;
+  ctx.textAlign = cfg.align || 'left';
+  ctx.textBaseline = 'middle';
+  ctx.save();
+  const lines = wrapText(ctx, text, Math.round(canvas.width * 0.85));
+  const totalHeight = lines.length * (fontSize * 1.12);
+  let startY = y - totalHeight/2 + fontSize/2;
+  lines.forEach((line, i)=>{
+    ctx.fillStyle = 'rgba(0,0,0,0.25)';
+    ctx.fillText(line, x+2, startY + i * (fontSize * 1.12) + 2);
+    ctx.fillStyle = cfg.color || '#fff';
+    ctx.fillText(line, x, startY + i * (fontSize * 1.12));
+  });
+  ctx.restore();
+}
+
+function wrapText(context, text, maxWidth){
+  if(!text) return [''];
+  const words = text.split(' ');
+  let line = '';
+  const lines = [];
+  for(let n=0;n<words.length;n++){
+    const testLine = line + (line? ' ' : '') + words[n];
+    const metrics = context.measureText(testLine);
+    if(metrics.width > maxWidth && line){
+      lines.push(line);
+      line = words[n];
+    } else {
+      line = testLine;
+    }
+  }
+  lines.push(line);
+  return lines;
+}
+</script>
+</body>
+</html>
